@@ -1,244 +1,115 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>台北車站衝刺！趕上末班車產生器</title>
-  <!-- Tailwind CSS -->
+  <title>台北車站衝刺！趕上末班車</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0a111a;
-      font-family: 'Noto Sans TC', 'Inter', system-ui, sans-serif;
-      color: #f8fafc;
-      touch-action: none;
+      background: #0f172a;
+      font-family: "Inter", "Noto Sans TC", system-ui, -apple-system, sans-serif;
     }
     canvas {
       display: block;
       width: 100%;
       height: 100%;
-    }
-    .game-glass {
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      touch-action: none;
     }
     .btn-game {
-      transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
     }
     .btn-game:active {
-      transform: translateY(2px) scale(0.97);
+      transform: scale(0.96);
     }
-    @keyframes pulse-urgent {
-      0%, 100% { transform: scale(1); color: #f87171; }
-      50% { transform: scale(1.08); color: #ef4444; }
+    @keyframes popIn {
+      0% { transform: scale(0.9); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
     }
-    .urgent {
-      animation: pulse-urgent 0.5s infinite;
-    }
-    input[type="text"], input[type="number"], select {
-      user-select: text;
-      -webkit-user-select: text;
+    .pop-in {
+      animation: popIn 0.25s ease-out forwards;
     }
   </style>
 </head>
-<body class="relative w-full h-full overflow-hidden">
+<body class="relative text-white">
 
   <!-- 遊戲主畫布 -->
   <canvas id="gameCanvas"></canvas>
 
-  <!-- 提示訊息 Toast -->
-  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/95 border border-sky-400/50 text-sky-200 text-xs font-bold shadow-xl opacity-0 pointer-events-none transition-opacity duration-200"></div>
+  <!-- 遊戲中 HUD（開始後顯示） -->
+  <div id="hud" class="hidden fixed inset-x-0 top-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-4xl mx-auto flex flex-col gap-2">
+      <!-- 第一列：路線、距離、倒數、音效 -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 bg-slate-900/85 backdrop-blur-md border border-white/20 rounded-2xl px-3 py-2 shadow-lg">
+          <span id="hudLineBadge" class="px-2.5 py-1 rounded-xl font-black text-sm sm:text-base bg-[#0070bd] text-white">BL12</span>
+          <div>
+            <div id="hudLineName" class="font-bold text-sm sm:text-base leading-tight">板南線</div>
+            <div id="hudDist" class="text-xs sm:text-sm text-amber-300 font-bold">剩餘 200 m</div>
+          </div>
+        </div>
 
-  <!-- 認知任務提示條 (日常物品記憶 / 注意力切換) -->
-  <div id="cognitiveBanner" class="fixed top-[84px] sm:top-[76px] left-1/2 -translate-x-1/2 z-20 pointer-events-none hidden">
-    <div class="game-glass rounded-full px-5 py-2 flex items-center gap-2 border-2 border-amber-400/70 shadow-lg">
-      <span id="cogLabel" class="text-sm sm:text-base font-bold text-amber-300">今日任務：</span>
-      <span id="cogTarget" class="text-base sm:text-xl font-black text-white tracking-wide">🔑 鑰匙</span>
-      <span id="cogCombo" class="text-xs sm:text-sm font-mono font-bold text-emerald-400 ml-1"></span>
-    </div>
-  </div>
-
-  <!-- 遊戲中 HUD -->
-  <div id="hud" class="fixed top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none hidden">
-    <!-- 左側：站牌與距離 -->
-    <div class="game-glass rounded-2xl px-3.5 py-2.5 flex items-center gap-3">
-      <div id="hudBadge" class="flex flex-col items-center justify-center w-10 h-10 rounded-xl bg-[#0070bd] border-2 border-white/80 shrink-0">
-        <span id="hudCodePrefix" class="text-[9px] font-black leading-none">BL</span>
-        <span id="hudCodeNum" class="text-sm font-black leading-tight">12</span>
+        <div class="flex items-center gap-2">
+          <div class="bg-slate-900/85 backdrop-blur-md border border-white/20 rounded-2xl px-4 py-2 text-center shadow-lg">
+            <div class="text-[11px] text-slate-300 leading-none">關門倒數</div>
+            <div id="hudTime" class="text-xl sm:text-2xl font-black text-white leading-tight">35</div>
+          </div>
+          <div class="bg-slate-900/85 backdrop-blur-md border border-white/20 rounded-2xl px-3 py-2 text-center shadow-lg">
+            <div class="text-[11px] text-slate-300 leading-none">得分</div>
+            <div id="hudScore" class="text-xl sm:text-2xl font-black text-emerald-300 leading-tight">0</div>
+          </div>
+          <button id="muteBtn" type="button" class="pointer-events-auto btn-game bg-slate-900/85 border border-white/20 rounded-2xl p-2.5 text-xl shadow-lg cursor-pointer" title="切換音效">
+            🔊
+          </button>
+        </div>
       </div>
-      <div>
-        <div class="text-[11px] text-slate-300 font-bold">距離月台門</div>
-        <div class="flex items-baseline gap-1">
-          <span id="distText" class="text-xl sm:text-2xl font-black text-amber-400 font-mono">320</span>
-          <span class="text-xs font-bold text-slate-300">m</span>
+
+      <!-- 第二列：日常認知目標清單 -->
+      <div class="flex justify-center">
+        <div id="cogBar" class="bg-slate-900/90 backdrop-blur-md border-2 border-amber-400/70 rounded-2xl px-4 py-2 shadow-xl flex items-center gap-3">
+          <span class="text-xs sm:text-sm font-bold text-amber-300 whitespace-nowrap">請優先收集：</span>
+          <div id="cogTargets" class="flex items-center gap-2 text-base sm:text-lg font-black"></div>
         </div>
       </div>
     </div>
+  </div>
 
-    <!-- 中間：倒數計時與分數 -->
-    <div class="game-glass rounded-2xl px-4 py-2.5 flex items-center gap-4 sm:gap-6">
-      <div class="text-center">
-        <div class="text-[10px] sm:text-[11px] text-slate-300 font-bold">關門倒數</div>
-        <div id="timeText" class="text-xl sm:text-2xl font-black text-white font-mono">26.0s</div>
-      </div>
-      <div class="w-px h-8 bg-white/15"></div>
-      <div class="text-center">
-        <div class="text-[10px] sm:text-[11px] text-slate-300 font-bold">悠遊卡分數</div>
-        <div id="scoreText" class="text-xl sm:text-2xl font-black text-sky-400 font-mono">0</div>
-      </div>
-    </div>
-
-    <!-- 右側：音效與回產生器 -->
-    <div class="flex items-center gap-2 pointer-events-auto">
-      <button id="openGenFromHudBtn" type="button" class="game-glass btn-game h-10 px-3 rounded-xl flex items-center justify-center text-xs font-bold text-sky-200 cursor-pointer" title="返回關卡產生器">
-        ⚙️ 產生器
+  <!-- 遊戲中底部控制按鈕（手機/平板友善大按鈕） -->
+  <div id="touchControls" class="hidden fixed inset-x-0 bottom-4 z-20 px-4 pointer-events-none">
+    <div class="max-w-3xl mx-auto flex justify-between items-center gap-4">
+      <button id="jumpBtn" type="button" class="pointer-events-auto btn-game w-36 sm:w-44 py-4 rounded-3xl bg-sky-500/90 hover:bg-sky-400 text-white font-black text-xl sm:text-2xl shadow-2xl border-4 border-white/40 cursor-pointer">
+        跳躍 ⬆️
       </button>
-      <button id="audioToggleBtn" type="button" class="game-glass btn-game w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 cursor-pointer" title="開關音效">
-        <span id="audioEmoji">🔊</span>
+      <button id="dashBtn" type="button" class="pointer-events-auto btn-game w-36 sm:w-44 py-4 rounded-3xl bg-amber-500/90 hover:bg-amber-400 text-slate-950 font-black text-xl sm:text-2xl shadow-2xl border-4 border-white/50 cursor-pointer">
+        加速 ⏩
       </button>
     </div>
   </div>
 
-  <!-- 進度條 (底部) -->
-  <div id="progressBarWrap" class="fixed bottom-16 sm:bottom-5 left-1/2 -translate-x-1/2 w-[88vw] max-w-md z-20 pointer-events-none hidden">
-    <div class="flex justify-between text-[11px] font-bold text-slate-200 mb-1 drop-shadow">
-      <span id="progressStartLabel">M8 連通道</span>
-      <span id="progressEndLabel" class="text-amber-300">BL12 板南線月台 ➔</span>
-    </div>
-    <div class="w-full h-3 bg-slate-900/90 rounded-full border border-white/25 overflow-hidden p-0.5">
-      <div id="progressFill" class="h-full w-0 bg-gradient-to-r from-sky-500 via-blue-500 to-amber-400 rounded-full transition-all duration-100"></div>
-    </div>
-  </div>
+  <!-- 溫和回饋提示 Toast -->
+  <div id="toast" class="fixed left-1/2 top-36 sm:top-32 -translate-x-1/2 z-40 pointer-events-none opacity-0 transition-opacity duration-200 bg-slate-900/90 border border-white/25 text-white px-5 py-2.5 rounded-full font-bold text-base sm:text-lg shadow-2xl whitespace-nowrap"></div>
 
-  <!-- 手機版觸控跳躍按鈕 (僅在遊玩時顯示) -->
-  <div id="touchControls" class="fixed bottom-4 left-4 right-4 z-20 flex justify-between pointer-events-none sm:hidden hidden">
-    <button id="jumpTouchBtn" type="button" class="game-glass btn-game pointer-events-auto w-20 h-14 rounded-2xl bg-[#0070bd]/80 border-2 border-sky-300/60 font-black text-white text-base shadow-lg">
-      跳躍 ⬆
-    </button>
-    <button id="dashTouchBtn" type="button" class="game-glass btn-game pointer-events-auto w-20 h-14 rounded-2xl bg-amber-500/85 border-2 border-amber-200/70 font-black text-slate-950 text-base shadow-lg">
-      衝刺 ⚡
-    </button>
-  </div>
-
-  <!-- 關卡產生器與開始畫面 Overlay -->
-  <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto">
-    <div class="game-glass rounded-3xl p-5 sm:p-7 max-w-lg w-full border border-sky-400/30 my-auto">
-      <div class="flex items-center justify-between gap-2 mb-3">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0070bd]/30 border border-sky-400/40 text-sky-200 text-xs font-bold">
-          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
-          台北車站衝刺 · 關卡產生器
-        </div>
-        <button id="randomBtn" type="button" class="btn-game px-3 py-1 rounded-full bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold text-amber-300 cursor-pointer">
-          🎲 隨機生成
-        </button>
-      </div>
-
-      <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white mb-1">
-        趕上末班車！產生器
+  <!-- 開始畫面 Overlay（極簡固定參數版） -->
+  <div id="startOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="text-center max-w-sm w-full pop-in">
+      <h1 class="text-4xl sm:text-5xl font-black tracking-tight text-white mb-8 drop-shadow-lg">
+        趕上末班車
       </h1>
-      <p class="text-xs sm:text-sm text-amber-300 font-bold mb-1">
-        主題：行（趕搭末班車）｜主要：執行能力｜次要：注意力、空間定向
-      </p>
-      <p class="text-xs sm:text-sm text-slate-300 mb-4">
-        按空白鍵或點畫面跳躍，收集指定通勤物品，在關門前順利上車！
-      </p>
 
-      <!-- 一鍵難度預設（符合三種難度差異明顯之評分標準） -->
-      <div class="grid grid-cols-3 gap-2 mb-3">
-        <button type="button" data-preset="easy" class="preset-btn btn-game py-2 rounded-xl bg-emerald-600/80 hover:bg-emerald-500 border border-emerald-300/50 text-white font-bold text-xs cursor-pointer">
-          🟢 初級（慢速寬鬆）
-        </button>
-        <button type="button" data-preset="normal" class="preset-btn btn-game py-2 rounded-xl bg-sky-600/80 hover:bg-sky-500 border border-sky-300/50 text-white font-bold text-xs cursor-pointer">
-          🔵 中級（標準通勤）
-        </button>
-        <button type="button" data-preset="rush" class="preset-btn btn-game py-2 rounded-xl bg-amber-600/80 hover:bg-amber-500 border border-amber-300/50 text-white font-bold text-xs cursor-pointer">
-          🟠 高級（尖峰挑戰）
-        </button>
-      </div>
-
-      <!-- 產生器表單 -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left text-xs bg-slate-900/75 rounded-2xl p-4 border border-white/10 mb-4">
-        <label class="flex flex-col gap-1">
-          <span class="text-slate-300 font-bold">目標路線</span>
-          <select id="lineSelect" class="rounded-xl bg-slate-800 border border-white/15 px-3 py-2 text-white font-bold focus:outline-none focus:border-sky-400">
-            <option value="BL">板南線 (BL12 · 藍)</option>
-            <option value="R">淡水信義線 (R10 · 紅)</option>
-            <option value="A">機場捷運 (A1 · 紫)</option>
-            <option value="TRA">台鐵列車 (TRA · 灰藍)</option>
-          </select>
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-slate-300 font-bold">起點位置文字</span>
-          <input id="startLabelInput" type="text" value="M8 連通道" maxlength="12" class="rounded-xl bg-slate-800 border border-white/15 px-3 py-2 text-white font-bold focus:outline-none focus:border-sky-400" />
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-slate-300 font-bold">衝刺距離：<span id="distVal" class="text-amber-400 font-mono">320</span>m</span>
-          <input id="distInput" type="range" min="150" max="800" step="10" value="320" class="accent-sky-500 cursor-pointer" />
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-slate-300 font-bold">關門倒數：<span id="timeVal" class="text-amber-400 font-mono">26</span>s</span>
-          <input id="timeInput" type="range" min="12" max="60" step="1" value="26" class="accent-sky-500 cursor-pointer" />
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-slate-300 font-bold">奔跑速度：<span id="speedVal" class="text-sky-400 font-mono">420</span></span>
-          <input id="speedInput" type="range" min="320" max="620" step="20" value="420" class="accent-sky-500 cursor-pointer" />
-        </label>
-
-        <label class="flex flex-col gap-1">
-          <span class="text-slate-300 font-bold">障礙密度</span>
-          <select id="densitySelect" class="rounded-xl bg-slate-800 border border-white/15 px-3 py-2 text-white font-bold focus:outline-none focus:border-sky-400">
-            <option value="easy">輕鬆 (人潮較少)</option>
-            <option value="normal" selected>標準 (平日通勤)</option>
-            <option value="rush">爆滿 (連假尖峰)</option>
-          </select>
-        </label>
-
-        <label class="flex flex-col gap-1 sm:col-span-2">
-          <span class="text-slate-300 font-bold">🧠 日常認知訓練模式</span>
-          <select id="cogModeSelect" class="rounded-xl bg-slate-800 border border-sky-400/40 px-3 py-2 text-sky-200 font-bold focus:outline-none focus:border-sky-400">
-            <option value="switch" selected>注意力切換（動態指定日常物品，拿錯扣分）</option>
-            <option value="memory">日常記憶清單（記住 2 樣通勤必備品並收集）</option>
-            <option value="off">純跑酷模式（僅收集悠遊卡）</option>
-          </select>
-        </label>
-      </div>
-
-      <!-- 操作說明 -->
-      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-300 mb-4">
-        <span><kbd class="px-1.5 py-0.5 rounded bg-slate-700 font-mono text-white font-bold">空白鍵</kbd> 跳躍/二段跳</span>
-        <span><kbd class="px-1.5 py-0.5 rounded bg-slate-700 font-mono text-white font-bold">Shift</kbd> 衝刺撞飛障礙</span>
-      </div>
-
-      <div class="flex gap-2.5">
-        <button id="copyConfigBtn" type="button" class="btn-game px-4 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-sky-200 font-bold text-sm cursor-pointer shrink-0">
-          📋 複製設定
-        </button>
-        <button id="startBtn" type="button" class="btn-game flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-[#0070bd] to-sky-500 hover:from-sky-500 hover:to-blue-400 text-white font-black text-lg shadow-xl border border-white/25 cursor-pointer">
-          開始搭車去！
-        </button>
-      </div>
+      <button id="startBtn" type="button" class="btn-game w-full py-6 rounded-3xl bg-gradient-to-r from-[#0070bd] to-sky-500 hover:from-sky-500 hover:to-blue-400 text-white font-black text-3xl shadow-2xl border-4 border-white/40 cursor-pointer tracking-wider">
+        開始遊戲
+      </button>
 
       <!-- 參考來源 -->
-      <div class="mt-3 pt-2.5 border-t border-white/10 text-center text-[11px] text-slate-400">
+      <div class="mt-6 text-center text-xs text-slate-400/80">
         參考來源：
-        <a href="https://taipei-main-station.pages.dev/" target="_blank" rel="noopener noreferrer" class="text-sky-300 hover:text-sky-200 underline underline-offset-2 font-bold">
+        <a href="https://taipei-main-station.pages.dev/" target="_blank" rel="noopener noreferrer" class="text-sky-300/90 hover:text-sky-200 underline underline-offset-2">
           台北車站 BL12 · 板南線月台漫遊
         </a>
       </div>
@@ -246,847 +117,598 @@
   </div>
 
   <!-- 步驟 1：依目的地選路線 Overlay -->
-  <div id="routeOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm hidden">
-    <div class="game-glass rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border border-amber-400/40">
-      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-bold mb-3">
-        步驟 1 / 2 · 選對搭乘路線
+  <div id="routeOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="w-full max-w-lg bg-slate-900/95 border-2 border-white/20 rounded-3xl p-6 sm:p-8 shadow-2xl text-center pop-in">
+      <div class="inline-block px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 text-sm font-bold mb-3">
+        步驟 1 / 2：先選對路線
       </div>
-      <div class="text-sm text-slate-300 font-bold mb-1">您今天要前往：</div>
-      <h2 id="destTitle" class="text-2xl sm:text-3xl font-black text-white mb-2">西門町 / 市政府</h2>
-      <p id="routeHint" class="text-sm sm:text-base text-slate-300 mb-5 min-h-[24px]">請點選正確的路線，我們再一起走到月台！</p>
+      <div class="text-slate-300 text-lg sm:text-xl font-medium">您今天要搭車前往：</div>
+      <div id="destTitle" class="text-3xl sm:text-4xl font-black text-amber-300 my-3 tracking-wide">西門町</div>
+      <div id="routeHint" class="text-sm sm:text-base text-slate-300 min-h-[1.75rem] mb-5">
+        請點選正確的捷運／鐵路路線
+      </div>
 
-      <div class="grid grid-cols-1 gap-3">
-        <button type="button" data-line="BL" class="route-btn btn-game w-full py-4 px-5 rounded-2xl bg-[#0070bd] hover:brightness-110 border-2 border-white/30 text-white font-black text-lg flex items-center justify-between cursor-pointer">
-          <span>板南線（藍線）</span>
-          <span class="px-2.5 py-0.5 rounded-lg bg-black/25 text-sm font-mono">BL12</span>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button data-line="BL" type="button" class="route-btn btn-game py-4 px-4 rounded-2xl bg-[#0070bd] hover:brightness-110 text-white font-black text-xl border-2 border-white/30 shadow-lg cursor-pointer">
+          板南線 BL12
         </button>
-        <button type="button" data-line="R" class="route-btn btn-game w-full py-4 px-5 rounded-2xl bg-[#e3002c] hover:brightness-110 border-2 border-white/30 text-white font-black text-lg flex items-center justify-between cursor-pointer">
-          <span>淡水信義線（紅線）</span>
-          <span class="px-2.5 py-0.5 rounded-lg bg-black/25 text-sm font-mono">R10</span>
+        <button data-line="R" type="button" class="route-btn btn-game py-4 px-4 rounded-2xl bg-[#e3002c] hover:brightness-110 text-white font-black text-xl border-2 border-white/30 shadow-lg cursor-pointer">
+          淡水信義線 R10
         </button>
-        <button type="button" data-line="A" class="route-btn btn-game w-full py-4 px-5 rounded-2xl bg-[#8246af] hover:brightness-110 border-2 border-white/30 text-white font-black text-lg flex items-center justify-between cursor-pointer">
-          <span>機場捷運（紫線）</span>
-          <span class="px-2.5 py-0.5 rounded-lg bg-black/25 text-sm font-mono">A1</span>
+        <button data-line="A" type="button" class="route-btn btn-game py-4 px-4 rounded-2xl bg-[#8246af] hover:brightness-110 text-white font-black text-xl border-2 border-white/30 shadow-lg cursor-pointer">
+          機場捷運 A1
         </button>
-        <button type="button" data-line="TRA" class="route-btn btn-game w-full py-4 px-5 rounded-2xl bg-[#475569] hover:brightness-110 border-2 border-white/30 text-white font-black text-lg flex items-center justify-between cursor-pointer">
-          <span>台鐵列車</span>
-          <span class="px-2.5 py-0.5 rounded-lg bg-black/25 text-sm font-mono">TRA</span>
+        <button data-line="TRA" type="button" class="route-btn btn-game py-4 px-4 rounded-2xl bg-[#0e7490] hover:brightness-110 text-white font-black text-xl border-2 border-white/30 shadow-lg cursor-pointer">
+          台鐵 TRA
         </button>
       </div>
     </div>
   </div>
 
   <!-- 結算畫面 Overlay -->
-  <div id="endOverlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm hidden">
-    <div class="game-glass rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border border-white/20">
-      <div id="endBadge" class="text-5xl mb-3">🎉</div>
-      <h2 id="endTitle" class="text-2xl sm:text-3xl font-black text-white mb-2">成功搭上末班車！</h2>
-      <p id="endDesc" class="text-sm text-slate-300 mb-5">你在關門前一刻帥氣滑進板南線車廂！</p>
+  <div id="endOverlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="w-full max-w-md bg-slate-900/95 border-2 border-white/25 rounded-3xl p-6 sm:p-8 shadow-2xl text-center pop-in">
+      <div id="endEmoji" class="text-6xl mb-2">🎉</div>
+      <h2 id="endTitle" class="text-3xl font-black text-white mb-2">順利趕上末班車！</h2>
+      <p id="endDesc" class="text-slate-300 text-base sm:text-lg mb-6">您真棒，成功走到月台搭到車囉！</p>
 
       <div class="grid grid-cols-2 gap-3 mb-6">
-        <div class="bg-slate-900/75 rounded-2xl p-3 border border-white/10">
-          <div class="text-[11px] text-slate-400 font-bold">最終分數</div>
-          <div id="finalScore" class="text-2xl font-black text-sky-400 font-mono">0</div>
+        <div class="bg-slate-800/80 rounded-2xl p-3 border border-white/10">
+          <div class="text-xs text-slate-400">總得分</div>
+          <div id="endScore" class="text-2xl font-black text-emerald-300">0</div>
         </div>
-        <div class="bg-slate-900/75 rounded-2xl p-3 border border-white/10">
-          <div id="finalStatLabel" class="text-[11px] text-slate-400 font-bold">剩餘時間</div>
-          <div id="finalStatVal" class="text-2xl font-black text-amber-400 font-mono">0.0s</div>
+        <div class="bg-slate-800/80 rounded-2xl p-3 border border-white/10">
+          <div class="text-xs text-slate-400">拿對物品</div>
+          <div id="endCorrect" class="text-2xl font-black text-amber-300">0</div>
         </div>
       </div>
 
-      <div class="flex gap-2.5">
-        <button id="backToGenBtn" type="button" class="btn-game px-4 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200 font-bold text-sm cursor-pointer">
-          ⚙️ 修改關卡
-        </button>
-        <button id="restartBtn" type="button" class="btn-game flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-lg shadow-xl cursor-pointer">
-          再跑一局！
-        </button>
-      </div>
+      <button id="retryBtn" type="button" class="btn-game w-full py-4 rounded-2xl bg-gradient-to-r from-[#0070bd] to-sky-500 hover:from-sky-500 hover:to-blue-400 text-white font-black text-2xl border-2 border-white/30 shadow-xl cursor-pointer">
+        再玩一次
+      </button>
     </div>
   </div>
 
   <script>
-    /**
-     * 《台北車站衝刺！趕上末班車產生器》
-     * 單檔 HTML5 Canvas 橫向跑酷遊戲 + 自訂關卡產生器 + Web Audio API 合成音效
-     */
+    // =========================================================================
+    // 1. 固定參數與路線資料（長輩友善安全節奏）
+    // =========================================================================
+    const FIXED_CONFIG = {
+      distance: 200,      // 公尺
+      timeLimit: 35,      // 秒
+      speed: 320,         // 像素/秒（適合長輩）
+      spawnGap: 2.0,      // 障礙物間隔秒數
+      startLabel: 'M8 連通道'
+    };
+
+    const LINES = {
+      BL:  { code: 'BL12', name: '板南線',     color: '#0070bd', light: '#38bdf8', dests: ['西門町', '市政府', '南港展覽館', '板橋'] },
+      R:   { code: 'R10',  name: '淡水信義線', color: '#e3002c', light: '#fb7185', dests: ['台北 101 / 象山', '淡水', '士林夜市', '中正紀念堂'] },
+      A:   { code: 'A1',   name: '機場捷運',   color: '#8246af', light: '#c084fc', dests: ['桃園機場第一航廈', '桃園機場第二航廈', '林口'] },
+      TRA: { code: 'TRA',  name: '台鐵',       color: '#0e7490', light: '#22d3ee', dests: ['高雄車站', '台中車站', '台南車站', '花蓮車站'] }
+    };
+
+    const ITEMS_POOL = [
+      { id: 'key',      emoji: '🔑', name: '鑰匙' },
+      { id: 'umbrella', emoji: '☂️', name: '雨傘' },
+      { id: 'card',     emoji: '🪪', name: '悠遊卡' },
+      { id: 'bottle',   emoji: '🧴', name: '水壺' },
+      { id: 'wallet',   emoji: '👛', name: '錢包' }
+    ];
+
+    const OBSTACLE_EMOJIS = ['🧳', '🛒', '🧍'];
+
+    // =========================================================================
+    // 2. DOM 參照
+    // =========================================================================
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
 
-    // UI 元素
-    const toast = document.getElementById('toast');
-    const hud = document.getElementById('hud');
-    const hudBadge = document.getElementById('hudBadge');
-    const hudCodePrefix = document.getElementById('hudCodePrefix');
-    const hudCodeNum = document.getElementById('hudCodeNum');
-    const progressBarWrap = document.getElementById('progressBarWrap');
-    const progressStartLabel = document.getElementById('progressStartLabel');
-    const progressEndLabel = document.getElementById('progressEndLabel');
-    const progressFill = document.getElementById('progressFill');
-    const touchControls = document.getElementById('touchControls');
-    const distText = document.getElementById('distText');
-    const timeText = document.getElementById('timeText');
-    const scoreText = document.getElementById('scoreText');
     const startOverlay = document.getElementById('startOverlay');
-    const endOverlay = document.getElementById('endOverlay');
     const routeOverlay = document.getElementById('routeOverlay');
+    const endOverlay   = document.getElementById('endOverlay');
+    const hud          = document.getElementById('hud');
+    const touchControls = document.getElementById('touchControls');
+
+    const startBtn  = document.getElementById('startBtn');
+    const retryBtn  = document.getElementById('retryBtn');
+    const jumpBtn   = document.getElementById('jumpBtn');
+    const dashBtn   = document.getElementById('dashBtn');
+    const muteBtn   = document.getElementById('muteBtn');
+
     const destTitle = document.getElementById('destTitle');
     const routeHint = document.getElementById('routeHint');
-    const routeBtns = document.querySelectorAll('.route-btn');
-    const startBtn = document.getElementById('startBtn');
-    const restartBtn = document.getElementById('restartBtn');
-    const backToGenBtn = document.getElementById('backToGenBtn');
-    const openGenFromHudBtn = document.getElementById('openGenFromHudBtn');
-    const jumpTouchBtn = document.getElementById('jumpTouchBtn');
-    const dashTouchBtn = document.getElementById('dashTouchBtn');
-    const audioToggleBtn = document.getElementById('audioToggleBtn');
-    const audioEmoji = document.getElementById('audioEmoji');
+    const hudLineBadge = document.getElementById('hudLineBadge');
+    const hudLineName  = document.getElementById('hudLineName');
+    const hudDist      = document.getElementById('hudDist');
+    const hudTime      = document.getElementById('hudTime');
+    const hudScore     = document.getElementById('hudScore');
+    const cogTargetsEl = document.getElementById('cogTargets');
+    const toastEl      = document.getElementById('toast');
 
-    // 產生器表單元素
-    const lineSelect = document.getElementById('lineSelect');
-    const startLabelInput = document.getElementById('startLabelInput');
-    const distInput = document.getElementById('distInput');
-    const timeInput = document.getElementById('timeInput');
-    const speedInput = document.getElementById('speedInput');
-    const densitySelect = document.getElementById('densitySelect');
-    const cogModeSelect = document.getElementById('cogModeSelect');
-    const presetBtns = document.querySelectorAll('.preset-btn');
-    const distVal = document.getElementById('distVal');
-    const timeVal = document.getElementById('timeVal');
-    const speedVal = document.getElementById('speedVal');
-    const randomBtn = document.getElementById('randomBtn');
-    const copyConfigBtn = document.getElementById('copyConfigBtn');
+    const endEmoji   = document.getElementById('endEmoji');
+    const endTitle   = document.getElementById('endTitle');
+    const endDesc    = document.getElementById('endDesc');
+    const endScore   = document.getElementById('endScore');
+    const endCorrect = document.getElementById('endCorrect');
 
-    const cognitiveBanner = document.getElementById('cognitiveBanner');
-    const cogLabel = document.getElementById('cogLabel');
-    const cogTarget = document.getElementById('cogTarget');
-    const cogCombo = document.getElementById('cogCombo');
+    // =========================================================================
+    // 3. 輕柔音效（Web Audio API，不刺耳、無外部音檔）
+    // =========================================================================
+    let audioCtx = null;
+    let isMuted = false;
 
-    const endBadge = document.getElementById('endBadge');
-    const endTitle = document.getElementById('endTitle');
-    const endDesc = document.getElementById('endDesc');
-    const finalScore = document.getElementById('finalScore');
-    const finalStatLabel = document.getElementById('finalStatLabel');
-    const finalStatVal = document.getElementById('finalStatVal');
-
-    // 路線主題資料
-    const LINE_THEMES = {
-      BL: { prefix: 'BL', num: '12', name: '板南線月台', color: '#0070bd', accent: '#0ea5e9', dark: '#005596', dests: ['西門町 / 市政府', '板橋車站', '南港展覽館'] },
-      R:  { prefix: 'R',  num: '10', name: '淡水信義線月台', color: '#e3002c', accent: '#fb7185', dark: '#9f1239', dests: ['台北 101 / 象山', '淡水老街', '劍潭 / 士林'] },
-      A:  { prefix: 'A',  num: '1',  name: '機場捷運月台', color: '#8246af', accent: '#c084fc', dark: '#581c87', dests: ['桃園國際機場', '林口 / 長庚醫院'] },
-      TRA:{ prefix: 'TRA',num: '01', name: '台鐵月台', color: '#475569', accent: '#94a3b8', dark: '#1e293b', dests: ['基隆 / 七堵', '新竹 / 台中 / 高雄'] }
-    };
-    let expectedLine = 'BL';
-    const DENSITY_MAP = {
-      easy:   { min: 1.25, rand: 0.9 },
-      normal: { min: 0.85, rand: 0.8 },
-      rush:   { min: 0.55, rand: 0.55 }
-    };
-
-    // 日常通勤物品清單（認知任務用）
-    const DAILY_ITEMS = [
-      { id: 'ez',       emoji: '🪪', name: '悠遊卡', color: '#0ea5e9' },
-      { id: 'key',      emoji: '🔑', name: '鑰匙',   color: '#eab308' },
-      { id: 'umbrella', emoji: '☂️', name: '雨傘',   color: '#a855f7' },
-      { id: 'wallet',   emoji: '👛', name: '錢包',   color: '#ec4899' },
-      { id: 'bottle',   emoji: '🧴', name: '水壺',   color: '#10b981' }
-    ];
-
-    // 目前關卡設定
-    const config = {
-      line: 'BL',
-      startLabel: 'M8 連通道',
-      goalDistance: 320,
-      timeLimit: 26,
-      baseSpeed: 420,
-      density: 'normal',
-      cogMode: 'switch'
-    };
-
-    function showToast(msg) {
-      toast.textContent = msg;
-      toast.classList.remove('opacity-0');
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => toast.classList.add('opacity-0'), 1600);
-    }
-
-    function syncConfigFromUI() {
-      config.line = lineSelect.value;
-      config.startLabel = startLabelInput.value.trim() || 'M8 連通道';
-      config.goalDistance = Number(distInput.value);
-      config.timeLimit = Number(timeInput.value);
-      config.baseSpeed = Number(speedInput.value);
-      config.density = densitySelect.value;
-      config.cogMode = cogModeSelect.value;
-
-      distVal.textContent = config.goalDistance;
-      timeVal.textContent = config.timeLimit;
-      speedVal.textContent = config.baseSpeed;
-    }
-
-    [lineSelect, startLabelInput, distInput, timeInput, speedInput, densitySelect, cogModeSelect].forEach(el => {
-      el.addEventListener('input', syncConfigFromUI);
-      el.addEventListener('change', syncConfigFromUI);
-    });
-
-    const PRESETS = {
-      easy:   { dist: 200, time: 35, speed: 320, density: 'easy',   cogMode: 'memory' },
-      normal: { dist: 320, time: 28, speed: 400, density: 'normal', cogMode: 'switch' },
-      rush:   { dist: 500, time: 24, speed: 520, density: 'rush',   cogMode: 'switch' }
-    };
-
-    presetBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const p = PRESETS[btn.getAttribute('data-preset')];
-        if (!p) return;
-        distInput.value = p.dist;
-        timeInput.value = p.time;
-        speedInput.value = p.speed;
-        densitySelect.value = p.density;
-        cogModeSelect.value = p.cogMode;
-        syncConfigFromUI();
-        showToast(`已套用「${btn.textContent.trim()}」設定`);
-      });
-    });
-
-    randomBtn.addEventListener('click', () => {
-      const lines = Object.keys(LINE_THEMES);
-      const starts = ['M8 連通道', 'K 區地下街', 'Y 區地下街', 'Z 區地下街', '市民大道口', '高鐵轉乘口'];
-      const densities = ['easy', 'normal', 'rush'];
-      lineSelect.value = lines[Math.floor(Math.random() * lines.length)];
-      startLabelInput.value = starts[Math.floor(Math.random() * starts.length)];
-      distInput.value = (Math.floor(Math.random() * 45) + 18) * 10;
-      timeInput.value = Math.max(15, Math.round(Number(distInput.value) / 12.5) + Math.floor(Math.random() * 6 - 2));
-      speedInput.value = (Math.floor(Math.random() * 12) + 18) * 20;
-      densitySelect.value = densities[Math.floor(Math.random() * densities.length)];
-      syncConfigFromUI();
-      showToast('🎲 已隨機生成新關卡設定！');
-    });
-
-    copyConfigBtn.addEventListener('click', () => {
-      syncConfigFromUI();
-      const text = JSON.stringify(config, null, 2);
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
+    function playTone(freq, duration = 0.12, type = 'sine', gainVal = 0.08) {
+      if (isMuted) return;
       try {
-        document.execCommand('copy');
-        showToast('📋 已複製關卡設定 JSON');
-      } catch {
-        showToast('複製失敗，請手動選取');
-      }
-      document.body.removeChild(ta);
-    });
-
-    // 音效系統 (Web Audio API)
-    const sfx = {
-      enabled: true,
-      ctx: null,
-      init() {
-        if (!this.ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) this.ctx = new AudioCtx();
-        }
-        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
-      },
-      tone(freq, dur, type = 'sine', vol = 0.09, slideTo = null) {
-        if (!this.enabled) return;
-        this.init();
-        if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
         osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-        gain.gain.setValueAtTime(vol, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.02);
-      },
-      jump() { this.tone(320, 0.14, 'triangle', 0.1, 640); },
-      coin() {
-        this.tone(880, 0.08, 'sine', 0.08);
-        setTimeout(() => this.tone(1320, 0.12, 'sine', 0.08), 60);
-      },
-      hit() { this.tone(180, 0.22, 'sawtooth', 0.12, 70); },
-      dash() { this.tone(240, 0.18, 'square', 0.05, 580); },
-      beep() { this.tone(1100, 0.1, 'sine', 0.08); },
-      win() {
-        [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.18, 'triangle', 0.1), i * 90));
-      },
-      lose() {
-        [330, 294, 247, 196].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'sawtooth', 0.08), i * 120));
-      }
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function playJumpSound()    { playTone(380, 0.12, 'triangle', 0.07); }
+    function playCorrectSound() { playTone(523, 0.1, 'sine', 0.08); setTimeout(() => playTone(659, 0.16, 'sine', 0.08), 80); }
+    function playGentleHint()   { playTone(260, 0.18, 'sine', 0.05); }
+    function playWinSound()     { [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'sine', 0.08), i * 110)); }
+
+    // =========================================================================
+    // 4. 遊戲狀態
+    // =========================================================================
+    let vw = 0, vh = 0, floorY = 0;
+
+    const state = {
+      mode: 'start',       // 'start' | 'route' | 'playing' | 'ended'
+      lineKey: 'BL',
+      targetDest: '',
+      distanceLeft: FIXED_CONFIG.distance,
+      timeLeft: FIXED_CONFIG.timeLimit,
+      score: 0,
+      correctCount: 0,
+      scrollX: 0,
+      dashTimer: 0,
+      slowTimer: 0,
+      spawnObsTimer: 1.4,
+      spawnItemTimer: 0.9,
+      targetItems: [],     // 本局日常記憶清單（2 樣）
+      obstacles: [],
+      items: [],
+      particles: [],
+      player: { x: 0, y: 0, w: 54, h: 68, vy: 0, jumpsLeft: 2, onGround: true }
     };
-
-    audioToggleBtn.addEventListener('click', () => {
-      sfx.enabled = !sfx.enabled;
-      audioEmoji.textContent = sfx.enabled ? '🔊' : '🔇';
-    });
-
-    // 遊戲視口尺寸
-    let vw = window.innerWidth;
-    let vh = window.innerHeight;
-    let groundY = vh * 0.76;
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       vw = window.innerWidth;
       vh = window.innerHeight;
-      groundY = vh * 0.76;
       canvas.width = Math.floor(vw * dpr);
       canvas.height = Math.floor(vh * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener('resize', resize);
-
-    // 遊戲核心狀態
-    const game = {
-      mode: 'menu', // 'menu' | 'playing' | 'won' | 'lost'
-      distance: 0,
-      timeLeft: 26.0,
-      score: 0,
-      speed: 420,
-      dashTimer: 0,
-      dashCooldown: 0,
-      hitStun: 0,
-      shake: 0,
-      scrollX: 0,
-      spawnTimer: 0.9,
-      coinTimer: 0.7,
-      lastBeepSec: 6,
-      cogTargets: [],
-      cogSwitchTimer: 0,
-      cogCorrect: 0,
-      obstacles: [],
-      coins: [],
-      particles: [],
-      floatTexts: []
-    };
-
-    // 玩家角色
-    const player = {
-      x: 110,
-      y: 0,
-      w: 38,
-      h: 62,
-      vy: 0,
-      jumpsLeft: 2,
-      runCycle: 0,
-      reset() {
-        this.x = Math.min(130, vw * 0.18);
-        this.y = groundY - this.h;
-        this.vy = 0;
-        this.jumpsLeft = 2;
-        this.runCycle = 0;
-      }
-    };
-
-    function doJump() {
-      if (game.mode !== 'playing') return;
-      if (player.jumpsLeft > 0) {
-        player.vy = player.jumpsLeft === 2 ? -640 : -560;
-        player.jumpsLeft--;
-        sfx.jump();
-        spawnParticles(player.x + player.w / 2, player.y + player.h, '#e2e8f0', 6);
+      floorY = vh * 0.72;
+      state.player.x = Math.min(160, Math.max(70, vw * 0.18));
+      if (state.player.onGround || state.player.y === 0) {
+        state.player.y = floorY - state.player.h;
       }
     }
 
-    function doDash() {
-      if (game.mode !== 'playing') return;
-      if (game.dashCooldown <= 0 && game.dashTimer <= 0) {
-        game.dashTimer = 0.55;
-        game.dashCooldown = 2.0;
-        sfx.dash();
-        addFloatText(player.x + 20, player.y - 20, '衝刺!', '#38bdf8');
-        spawnParticles(player.x, player.y + player.h / 2, '#38bdf8', 12);
-      }
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('opacity-0');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toastEl.classList.add('opacity-0'), 1400);
     }
 
-    function spawnParticles(x, y, color, count) {
+    function spawnParticles(x, y, color, count = 8) {
       for (let i = 0; i < count; i++) {
-        game.particles.push({
+        state.particles.push({
           x, y,
-          vx: (Math.random() - 0.5) * 260 - 80,
-          vy: (Math.random() - 0.8) * 240,
-          life: 0.35 + Math.random() * 0.25,
-          maxLife: 0.6,
-          r: 3 + Math.random() * 4,
+          vx: (Math.random() - 0.5) * 180,
+          vy: (Math.random() - 0.8) * 180,
+          life: 0.45 + Math.random() * 0.25,
+          size: 4 + Math.random() * 5,
           color
         });
       }
     }
 
-    function addFloatText(x, y, text, color) {
-      game.floatTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
-    }
-
-    function applyLineTheme(lineKey) {
-      const theme = LINE_THEMES[lineKey] || LINE_THEMES.BL;
-      hudBadge.style.backgroundColor = theme.color;
-      hudCodePrefix.textContent = theme.prefix;
-      hudCodeNum.textContent = theme.num;
-      progressStartLabel.textContent = config.startLabel;
-      progressEndLabel.textContent = `${theme.prefix}${theme.num} ${theme.name} ➔`;
-    }
-
-    function pickCognitiveTargets() {
-      game.cogCorrect = 0;
-      game.cogSwitchTimer = 7.5;
-      if (config.cogMode === 'off') {
-        cognitiveBanner.classList.add('hidden');
-        game.cogTargets = ['ez'];
-        return;
-      }
-      cognitiveBanner.classList.remove('hidden');
-      const pool = DAILY_ITEMS.slice();
-      if (config.cogMode === 'memory') {
-        const picked = [];
-        for (let i = 0; i < 2; i++) {
-          const idx = Math.floor(Math.random() * pool.length);
-          picked.push(pool.splice(idx, 1)[0]);
-        }
-        game.cogTargets = picked.map(p => p.id);
-        cogLabel.textContent = '記憶清單：';
-        cogTarget.textContent = picked.map(p => `${p.emoji} ${p.name}`).join('、');
-        cogCombo.textContent = '';
-      } else {
-        const item = pool[Math.floor(Math.random() * pool.length)];
-        game.cogTargets = [item.id];
-        cogLabel.textContent = '目前目標：';
-        cogTarget.textContent = `${item.emoji} ${item.name}`;
-        cogCombo.textContent = '';
-      }
-    }
-
+    // =========================================================================
+    // 5. 流程控制：開始 -> 選路線 -> 奔跑收集 -> 結算
+    // =========================================================================
     function openRouteQuiz() {
-      syncConfigFromUI();
-      const lines = Object.keys(LINE_THEMES);
-      expectedLine = lines[Math.floor(Math.random() * lines.length)];
-      const theme = LINE_THEMES[expectedLine];
-      const dest = theme.dests[Math.floor(Math.random() * theme.dests.length)];
-      destTitle.textContent = dest;
-      routeHint.textContent = '請點選正確的路線，我們再一起走到月台！';
-      routeHint.className = 'text-sm sm:text-base text-slate-300 mb-5 min-h-[24px]';
+      state.mode = 'route';
       startOverlay.classList.add('hidden');
       endOverlay.classList.add('hidden');
+      hud.classList.add('hidden');
+      touchControls.classList.add('hidden');
+
+      const keys = Object.keys(LINES);
+      const chosenKey = keys[Math.floor(Math.random() * keys.length)];
+      const line = LINES[chosenKey];
+      state.lineKey = chosenKey;
+      state.targetDest = line.dests[Math.floor(Math.random() * line.dests.length)];
+
+      destTitle.textContent = state.targetDest;
+      routeHint.textContent = '請點選正確的捷運／鐵路路線';
+      routeHint.className = 'text-sm sm:text-base text-slate-300 min-h-[1.75rem] mb-5';
       routeOverlay.classList.remove('hidden');
     }
 
-    function startGame() {
-      sfx.init();
+    function startPlaying() {
+      const line = LINES[state.lineKey];
+      state.mode = 'playing';
+      state.distanceLeft = FIXED_CONFIG.distance;
+      state.timeLeft = FIXED_CONFIG.timeLimit;
+      state.score = 0;
+      state.correctCount = 0;
+      state.scrollX = 0;
+      state.dashTimer = 0;
+      state.slowTimer = 0;
+      state.spawnObsTimer = 1.6;
+      state.spawnItemTimer = 0.8;
+      state.obstacles = [];
+      state.items = [];
+      state.particles = [];
+      state.player.y = floorY - state.player.h;
+      state.player.vy = 0;
+      state.player.jumpsLeft = 2;
+      state.player.onGround = true;
+
+      // 隨機挑選 2 樣日常必備品作為本局認知記憶目標
+      const shuffled = [...ITEMS_POOL].sort(() => Math.random() - 0.5);
+      state.targetItems = shuffled.slice(0, 2);
+
+      // 更新 HUD
+      hudLineBadge.textContent = line.code;
+      hudLineBadge.style.backgroundColor = line.color;
+      hudLineName.textContent = line.name;
+      cogTargetsEl.innerHTML = state.targetItems
+        .map(it => `<span class="px-2.5 py-0.5 rounded-xl bg-amber-400/20 border border-amber-300/60 text-white">${it.emoji} ${it.name}</span>`)
+        .join('');
+
       routeOverlay.classList.add('hidden');
-      startOverlay.classList.add('hidden');
-      endOverlay.classList.add('hidden');
       hud.classList.remove('hidden');
-      progressBarWrap.classList.remove('hidden');
       touchControls.classList.remove('hidden');
-
-      applyLineTheme(config.line);
-      pickCognitiveTargets();
-
-      game.mode = 'playing';
-      game.distance = 0;
-      game.timeLeft = config.timeLimit;
-      game.score = 0;
-      game.speed = config.baseSpeed;
-      game.dashTimer = 0;
-      game.dashCooldown = 0;
-      game.hitStun = 0;
-      game.shake = 0;
-      game.scrollX = 0;
-      game.spawnTimer = 1.1;
-      game.coinTimer = 0.6;
-      game.lastBeepSec = 6;
-      game.obstacles = [];
-      game.coins = [];
-      game.particles = [];
-      game.floatTexts = [];
-
-      player.reset();
-      updateHUD();
+      showToast(`前往${line.name}月台，收集目標物品！`);
     }
 
     function endGame(won) {
-      game.mode = won ? 'won' : 'lost';
-      hud.classList.add('hidden');
-      progressBarWrap.classList.add('hidden');
+      state.mode = 'ended';
       touchControls.classList.add('hidden');
-      cognitiveBanner.classList.add('hidden');
-      endOverlay.classList.remove('hidden');
-
-      const theme = LINE_THEMES[config.line] || LINE_THEMES.BL;
-      finalScore.textContent = Math.floor(game.score);
+      endScore.textContent = state.score;
+      endCorrect.textContent = state.correctCount;
 
       if (won) {
-        sfx.win();
-        endBadge.textContent = '🎉';
-        endTitle.textContent = '成功搭上末班車！';
-        endDesc.textContent = `你在關門前順利抵達${theme.name}，平安回家囉！`;
-        finalStatLabel.textContent = '剩餘時間';
-        finalStatVal.textContent = `${Math.max(0, game.timeLeft).toFixed(1)}s`;
+        playWinSound();
+        endEmoji.textContent = '🎉';
+        endTitle.textContent = '順利趕上末班車！';
+        endDesc.textContent = `您成功搭上「${LINES[state.lineKey].name}」回家囉！`;
       } else {
-        sfx.lose();
-        endBadge.textContent = '🚉';
-        endTitle.textContent = '差一點點！沒關係';
-        endDesc.textContent = `這班車先開走了，我們調整呼吸，再試一次吧！`;
-        finalStatLabel.textContent = '已完成距離';
-        finalStatVal.textContent = `${Math.min(config.goalDistance, Math.floor(game.distance))}m`;
+        playGentleHint();
+        endEmoji.textContent = '😊';
+        endTitle.textContent = '辛苦您了，下次一定行！';
+        endDesc.textContent = '列車剛離開，再試一次就能順利搭上車喔。';
+      }
+      endOverlay.classList.remove('hidden');
+    }
+
+    // 動作：跳躍與加速
+    function doJump() {
+      if (state.mode !== 'playing') return;
+      if (state.player.jumpsLeft > 0) {
+        state.player.vy = state.player.jumpsLeft === 2 ? -640 : -560;
+        state.player.jumpsLeft--;
+        state.player.onGround = false;
+        playJumpSound();
+        spawnParticles(state.player.x + state.player.w / 2, state.player.y + state.player.h, '#bae6fd', 6);
       }
     }
 
-    function updateHUD() {
-      const remain = Math.max(0, config.goalDistance - game.distance);
-      distText.textContent = Math.ceil(remain);
-      timeText.textContent = `${Math.max(0, game.timeLeft).toFixed(1)}s`;
-      scoreText.textContent = Math.floor(game.score);
-      timeText.classList.toggle('urgent', game.timeLeft <= 5 && game.mode === 'playing');
-      const pct = Math.min(100, (game.distance / config.goalDistance) * 100);
-      progressFill.style.width = `${pct}%`;
+    function doDash() {
+      if (state.mode !== 'playing' || state.dashTimer > 0) return;
+      state.dashTimer = 1.1;
+      playTone(460, 0.14, 'triangle', 0.07);
+      spawnParticles(state.player.x, state.player.y + state.player.h * 0.5, '#fde047', 10);
+      showToast('加速前進！');
     }
 
-    function spawnObstacle() {
-      const kinds = [
-        { type: 'suitcase', w: 40, h: 48, color: '#f97316', label: '🧳' },
-        { type: 'cart',     w: 58, h: 42, color: '#94a3b8', label: '🛒' },
-        { type: 'cone',     w: 32, h: 44, color: '#facc15', label: '⚠️' }
-      ];
-      const k = kinds[Math.floor(Math.random() * kinds.length)];
-      game.obstacles.push({ x: vw + 40, y: groundY - k.h, ...k });
-    }
-
-    function spawnItem() {
-      let item;
-      if (config.cogMode === 'off') {
-        item = DAILY_ITEMS[0];
-      } else if (Math.random() < 0.55) {
-        const id = game.cogTargets[Math.floor(Math.random() * game.cogTargets.length)];
-        item = DAILY_ITEMS.find(d => d.id === id) || DAILY_ITEMS[0];
-      } else {
-        item = DAILY_ITEMS[Math.floor(Math.random() * DAILY_ITEMS.length)];
-      }
-      const laneOffset = Math.random() < 0.5 ? 46 : 128;
-      game.coins.push({
-        x: vw + 40,
-        y: groundY - laneOffset,
-        r: 22,
-        item,
-        bob: Math.random() * Math.PI * 2
-      });
-    }
-
-    function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
-      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-    }
-
+    // =========================================================================
+    // 6. 更新與物理邏輯
+    // =========================================================================
     function update(dt) {
-      if (game.mode !== 'playing') {
-        game.scrollX += 60 * dt;
+      // 更新背景粒子
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 400 * dt;
+        p.life -= dt;
+        if (p.life <= 0) state.particles.splice(i, 1);
+      }
+
+      if (state.mode !== 'playing') {
+        // 待機畫面緩慢捲動月台增加生動感
+        state.scrollX += 40 * dt;
         return;
       }
 
-      if (game.dashTimer > 0) game.dashTimer -= dt;
-      if (game.dashCooldown > 0) game.dashCooldown -= dt;
-      if (game.hitStun > 0) game.hitStun -= dt;
-      if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 25);
+      // 速度計算
+      if (state.dashTimer > 0) state.dashTimer = Math.max(0, state.dashTimer - dt);
+      if (state.slowTimer > 0) state.slowTimer = Math.max(0, state.slowTimer - dt);
 
-      const speedMult = game.dashTimer > 0 ? 1.55 : (game.hitStun > 0 ? 0.55 : 1.0);
-      game.speed = config.baseSpeed * speedMult;
-      game.scrollX += game.speed * dt;
-      game.distance += (game.speed / 32) * dt;
-      game.timeLeft -= dt;
+      const speedMult = state.dashTimer > 0 ? 1.55 : (state.slowTimer > 0 ? 0.65 : 1.0);
+      const speed = FIXED_CONFIG.speed * speedMult;
 
-      if (game.timeLeft <= 5 && game.timeLeft > 0) {
-        const sec = Math.ceil(game.timeLeft);
-        if (sec < game.lastBeepSec) {
-          game.lastBeepSec = sec;
-          sfx.beep();
-        }
+      state.scrollX += speed * dt;
+      state.distanceLeft = Math.max(0, state.distanceLeft - (speed * dt) / 28);
+      state.timeLeft = Math.max(0, state.timeLeft - dt);
+
+      // 跳躍與重力
+      const p = state.player;
+      p.vy += 1750 * dt;
+      p.y += p.vy * dt;
+      if (p.y >= floorY - p.h) {
+        p.y = floorY - p.h;
+        p.vy = 0;
+        p.onGround = true;
+        p.jumpsLeft = 2;
       }
-
-      // 注意力切換模式：定期更換目標物品
-      if (config.cogMode === 'switch') {
-        game.cogSwitchTimer -= dt;
-        if (game.cogSwitchTimer <= 0) {
-          game.cogSwitchTimer = 7.5;
-          const next = DAILY_ITEMS[Math.floor(Math.random() * DAILY_ITEMS.length)];
-          game.cogTargets = [next.id];
-          cogTarget.textContent = `${next.emoji} ${next.name}`;
-          showToast(`任務切換：改找 ${next.emoji} ${next.name}`);
-        }
-      }
-
-      // 玩家跳躍與重力
-      player.vy += 1700 * dt;
-      player.y += player.vy * dt;
-      if (player.y >= groundY - player.h) {
-        player.y = groundY - player.h;
-        player.vy = 0;
-        player.jumpsLeft = 2;
-      }
-      player.runCycle += dt * (game.speed / 36);
 
       // 生成障礙物
-      const dCfg = DENSITY_MAP[config.density] || DENSITY_MAP.normal;
-      game.spawnTimer -= dt;
-      if (game.spawnTimer <= 0) {
-        spawnObstacle();
-        game.spawnTimer = dCfg.min + Math.random() * dCfg.rand;
+      state.spawnObsTimer -= dt;
+      if (state.spawnObsTimer <= 0 && state.distanceLeft > 15) {
+        const emoji = OBSTACLE_EMOJIS[Math.floor(Math.random() * OBSTACLE_EMOJIS.length)];
+        state.obstacles.push({
+          x: vw + 60,
+          y: floorY - 52,
+          w: 44,
+          h: 52,
+          emoji,
+          hit: false
+        });
+        state.spawnObsTimer = FIXED_CONFIG.spawnGap + Math.random() * 0.9;
       }
 
-      // 生成日常物品 / 悠遊卡
-      game.coinTimer -= dt;
-      if (game.coinTimer <= 0) {
-        spawnItem();
-        game.coinTimer = 0.85 + Math.random() * 0.7;
+      // 生成日常物品
+      state.spawnItemTimer -= dt;
+      if (state.spawnItemTimer <= 0 && state.distanceLeft > 10) {
+        // 65% 機率出現目標物品，35% 機率出現干擾物品
+        const isTargetPick = Math.random() < 0.65;
+        const pool = isTargetPick
+          ? state.targetItems
+          : ITEMS_POOL.filter(it => !state.targetItems.some(t => t.id === it.id));
+        const picked = pool[Math.floor(Math.random() * pool.length)] || ITEMS_POOL[0];
+        const high = Math.random() < 0.45;
+        state.items.push({
+          x: vw + 50,
+          y: high ? floorY - 155 : floorY - 62,
+          r: 24,
+          item: picked,
+          isTarget: state.targetItems.some(t => t.id === picked.id)
+        });
+        state.spawnItemTimer = 1.15 + Math.random() * 0.7;
       }
 
-      // 更新障礙物碰撞
-      for (let i = game.obstacles.length - 1; i >= 0; i--) {
-        const o = game.obstacles[i];
-        o.x -= game.speed * dt;
-        if (o.x + o.w < -60) {
-          game.obstacles.splice(i, 1);
+      // 更新障礙物與碰撞（溫和提醒，不責備）
+      for (let i = state.obstacles.length - 1; i >= 0; i--) {
+        const ob = state.obstacles[i];
+        ob.x -= speed * dt;
+        if (!ob.hit &&
+            p.x + p.w - 10 > ob.x && p.x + 10 < ob.x + ob.w &&
+            p.y + p.h - 8 > ob.y && p.y + 8 < ob.y + ob.h) {
+          ob.hit = true;
+          if (state.dashTimer > 0) {
+            state.score += 50;
+            spawnParticles(ob.x + ob.w / 2, ob.y + ob.h / 2, '#fde047', 10);
+            showToast('順利閃過！+50 分');
+            state.obstacles.splice(i, 1);
+            continue;
+          } else {
+            state.slowTimer = 0.8;
+            playGentleHint();
+            showToast('小心障礙物喔！');
+          }
+        }
+        if (ob.x < -80) state.obstacles.splice(i, 1);
+      }
+
+      // 更新日常物品與收集判定
+      for (let i = state.items.length - 1; i >= 0; i--) {
+        const it = state.items[i];
+        it.x -= speed * dt;
+        const dx = (p.x + p.w / 2) - it.x;
+        const dy = (p.y + p.h / 2) - it.y;
+        if (Math.hypot(dx, dy) < 48) {
+          if (it.isTarget) {
+            state.score += 150;
+            state.correctCount++;
+            state.timeLeft = Math.min(FIXED_CONFIG.timeLimit + 10, state.timeLeft + 1.0);
+            playCorrectSound();
+            spawnParticles(it.x, it.y, '#34d399', 12);
+            showToast(`拿對「${it.item.name}」囉！+150 分`);
+          } else {
+            playGentleHint();
+            showToast(`「${it.item.name}」不是今天的目標喔`);
+          }
+          state.items.splice(i, 1);
           continue;
         }
-        if (rectOverlap(player.x + 6, player.y + 6, player.w - 12, player.h - 8, o.x, o.y, o.w, o.h)) {
-          if (game.dashTimer > 0) {
-            game.score += 100;
-            sfx.coin();
-            spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '#fbbf24', 10);
-            addFloatText(o.x, o.y - 10, '撞飛 +100', '#fbbf24');
-          } else {
-            game.hitStun = 0.65;
-            game.shake = 6;
-            sfx.hit();
-            spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '#f87171', 8);
-            addFloatText(player.x, player.y - 16, '小心障礙物喔！', '#fde68a');
-          }
-          game.obstacles.splice(i, 1);
-        }
+        if (it.x < -60) state.items.splice(i, 1);
       }
 
-      // 更新物品收集
-      for (let i = game.coins.length - 1; i >= 0; i--) {
-        const c = game.coins[i];
-        c.x -= game.speed * dt;
-        c.bob += dt * 4;
-        if (c.x < -60) {
-          game.coins.splice(i, 1);
-          continue;
-        }
-        const cy = c.y + Math.sin(c.bob) * 6;
-        if (rectOverlap(player.x, player.y, player.w, player.h, c.x - c.r, cy - c.r, c.r * 2, c.r * 2)) {
-          const isTarget = game.cogTargets.includes(c.item.id);
-          if (isTarget || config.cogMode === 'off') {
-            game.score += 150;
-            game.timeLeft = Math.min(config.timeLimit + 5, game.timeLeft + 0.6);
-            game.cogCorrect++;
-            cogCombo.textContent = `✓ ${game.cogCorrect}`;
-            sfx.coin();
-            spawnParticles(c.x, cy, c.item.color, 9);
-            addFloatText(c.x, cy - 12, `答對 +150`, '#34d399');
-          } else {
-            sfx.beep();
-            addFloatText(c.x, cy - 12, '這個不是目標喔', '#cbd5e1');
-          }
-          game.coins.splice(i, 1);
-        }
-      }
+      // 更新 HUD 數值
+      hudDist.textContent = `剩餘 ${Math.ceil(state.distanceLeft)} m`;
+      hudTime.textContent = Math.ceil(state.timeLeft);
+      hudScore.textContent = state.score;
 
-      // 更新粒子與浮動文字
-      for (let i = game.particles.length - 1; i >= 0; i--) {
-        const p = game.particles[i];
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 450 * dt;
-        p.life -= dt;
-        if (p.life <= 0) game.particles.splice(i, 1);
-      }
-      for (let i = game.floatTexts.length - 1; i >= 0; i--) {
-        const f = game.floatTexts[i];
-        f.y -= 42 * dt;
-        f.life -= dt;
-        if (f.life <= 0) game.floatTexts.splice(i, 1);
-      }
-
-      updateHUD();
-
-      if (game.distance >= config.goalDistance) {
+      // 勝利／時間到判定
+      if (state.distanceLeft <= 0) {
         endGame(true);
-      } else if (game.timeLeft <= 0) {
+      } else if (state.timeLeft <= 0) {
         endGame(false);
       }
     }
 
+    // =========================================================================
+    // 7. 繪製台北車站月台場景
+    // =========================================================================
     function draw() {
-      const theme = LINE_THEMES[config.line] || LINE_THEMES.BL;
-      ctx.save();
-      if (game.shake > 0) {
-        ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
+      const line = LINES[state.lineKey] || LINES.BL;
+
+      // 背景牆面漸層
+      const wallGrad = ctx.createLinearGradient(0, 0, 0, floorY);
+      wallGrad.addColorStop(0, '#0f172a');
+      wallGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = wallGrad;
+      ctx.fillRect(0, 0, vw, floorY);
+
+      // 路線代表色牆條
+      ctx.fillStyle = line.color;
+      ctx.fillRect(0, floorY * 0.42, vw, 18);
+
+      // 天花板暖白燈帶
+      const lightSpacing = 220;
+      const lightOffset = -((state.scrollX * 0.35) % lightSpacing + lightSpacing) % lightSpacing;
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.25)';
+      for (let x = lightOffset - lightSpacing; x < vw + lightSpacing; x += lightSpacing) {
+        ctx.fillRect(x, 22, 120, 10);
       }
 
-      // 背景牆面
-      const bg = ctx.createLinearGradient(0, 0, 0, groundY);
-      bg.addColorStop(0, '#0f172a');
-      bg.addColorStop(1, '#1e293b');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, vw, vh);
-
-      // 路線主題色帶
-      ctx.fillStyle = theme.color;
-      ctx.fillRect(0, groundY * 0.42, vw, 14);
-
-      // 視差月台柱與站牌
-      const spacing = 260;
-      const offset = -((game.scrollX * 0.55) % spacing + spacing) % spacing;
-      for (let x = offset - spacing; x < vw + spacing; x += spacing) {
-        ctx.fillStyle = '#0b1220';
-        ctx.fillRect(x, 0, 38, groundY);
-        ctx.fillStyle = theme.color;
-        ctx.fillRect(x - 16, groundY * 0.28, 70, 28);
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+      // 月台柱子與站牌
+      const pillarSpacing = 320;
+      const pillarOffset = -((state.scrollX * 0.65) % pillarSpacing + pillarSpacing) % pillarSpacing;
+      for (let x = pillarOffset - pillarSpacing; x < vw + pillarSpacing; x += pillarSpacing) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(x, 40, 44, floorY - 40);
+        ctx.fillStyle = line.color;
+        ctx.fillRect(x - 16, floorY * 0.34, 76, 32);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 14px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`${theme.prefix}${theme.num}`, x + 19, groundY * 0.28 + 18);
+        ctx.fillText(line.code, x + 22, floorY * 0.34 + 21);
       }
 
-      // 地面與黃色導盲線
+      // 月台門玻璃示意
+      const doorSpacing = 180;
+      const doorOffset = -((state.scrollX * 0.85) % doorSpacing + doorSpacing) % doorSpacing;
+      for (let x = doorOffset - doorSpacing; x < vw + doorSpacing; x += doorSpacing) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.fillRect(x, floorY - 125, 130, 125);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, floorY - 125, 130, 125);
+      }
+
+      // 月台地面與黃色警戒線
       ctx.fillStyle = '#334155';
-      ctx.fillRect(0, groundY, vw, vh - groundY);
+      ctx.fillRect(0, floorY, vw, vh - floorY);
       ctx.fillStyle = '#eab308';
-      ctx.fillRect(0, groundY + 8, vw, 8);
+      ctx.fillRect(0, floorY + 10, vw, 12);
 
-      // 障礙物
+      // 導盲磚條紋
+      const tileSpacing = 80;
+      const tileOffset = -(state.scrollX % tileSpacing + tileSpacing) % tileSpacing;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      for (let x = tileOffset - tileSpacing; x < vw + tileSpacing; x += tileSpacing) {
+        ctx.fillRect(x, floorY + 34, 48, 4);
+      }
+
+      // 繪製日常物品
       ctx.textAlign = 'center';
-      for (const o of game.obstacles) {
-        ctx.fillStyle = o.color;
-        ctx.fillRect(o.x, o.y, o.w, o.h);
-        ctx.font = '24px sans-serif';
-        ctx.fillText(o.label, o.x + o.w / 2, o.y + o.h / 2 + 8);
-      }
-
-      // 日常物品
-      for (const c of game.coins) {
-        const cy = c.y + Math.sin(c.bob) * 6;
-        const isTarget = game.cogTargets.includes(c.item.id);
+      ctx.textBaseline = 'middle';
+      for (const it of state.items) {
         ctx.beginPath();
-        ctx.arc(c.x, cy, c.r, 0, Math.PI * 2);
-        ctx.fillStyle = isTarget ? 'rgba(250, 204, 21, 0.25)' : 'rgba(15, 23, 42, 0.65)';
+        ctx.arc(it.x, it.y, it.r + 4, 0, Math.PI * 2);
+        ctx.fillStyle = it.isTarget ? 'rgba(52, 211, 153, 0.28)' : 'rgba(148, 163, 184, 0.22)';
         ctx.fill();
-        ctx.lineWidth = isTarget ? 3 : 2;
-        ctx.strokeStyle = isTarget ? '#facc15' : c.item.color;
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = it.isTarget ? '#34d399' : 'rgba(255,255,255,0.4)';
         ctx.stroke();
-        ctx.font = '22px sans-serif';
-        ctx.fillText(c.item.emoji, c.x, cy + 8);
+        ctx.font = '30px system-ui, sans-serif';
+        ctx.fillText(it.item.emoji, it.x, it.y + 2);
       }
 
-      // 玩家角色
-      const legSwing = Math.sin(player.runCycle) * 8;
-      ctx.fillStyle = game.dashTimer > 0 ? '#38bdf8' : '#f8fafc';
-      ctx.fillRect(player.x + 8, player.y + 18, 22, 26); // 身體
-      ctx.beginPath();
-      ctx.arc(player.x + 19, player.y + 10, 10, 0, Math.PI * 2); // 頭
-      ctx.fillStyle = '#fde68a';
-      ctx.fill();
-      ctx.strokeStyle = game.dashTimer > 0 ? '#38bdf8' : '#e2e8f0';
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(player.x + 14, player.y + 44);
-      ctx.lineTo(player.x + 14 + legSwing, player.y + 60);
-      ctx.moveTo(player.x + 24, player.y + 44);
-      ctx.lineTo(player.x + 24 - legSwing, player.y + 60);
-      ctx.stroke();
+      // 繪製障礙物
+      for (const ob of state.obstacles) {
+        ctx.font = '44px system-ui, sans-serif';
+        ctx.fillText(ob.emoji, ob.x + ob.w / 2, ob.y + ob.h / 2 + 4);
+      }
 
-      // 粒子
-      for (const p of game.particles) {
-        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        ctx.fillStyle = p.color;
+      // 繪製玩家角色（加速時發光）
+      const p = state.player;
+      if (state.dashTimer > 0) {
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.arc(p.x + p.w / 2, p.y + p.h / 2, 42, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.globalAlpha = 1;
+      ctx.save();
+      ctx.translate(p.x + p.w / 2, p.y + p.h / 2);
+      ctx.scale(-1, 1); // 讓跑步 emoji 面朝右
+      ctx.font = '56px system-ui, sans-serif';
+      ctx.fillText('🏃', 0, 2);
+      ctx.restore();
 
-      // 浮動文字
-      ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
-      for (const f of game.floatTexts) {
-        ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
-        ctx.fillStyle = f.color;
-        ctx.fillText(f.text, f.x, f.y);
+      // 繪製粒子
+      for (const pt of state.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
       }
       ctx.globalAlpha = 1;
-      ctx.restore();
     }
 
-    // 事件綁定
+    // =========================================================================
+    // 8. 事件綁定
+    // =========================================================================
     startBtn.addEventListener('click', openRouteQuiz);
-    restartBtn.addEventListener('click', openRouteQuiz);
+    retryBtn.addEventListener('click', openRouteQuiz);
+    jumpBtn.addEventListener('click', doJump);
+    dashBtn.addEventListener('click', doDash);
 
-    routeBtns.forEach(btn => {
+    muteBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    document.querySelectorAll('.route-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const picked = btn.getAttribute('data-line');
-        if (picked === expectedLine) {
-          config.line = picked;
-          lineSelect.value = picked;
-          sfx.coin();
-          showToast('答對了！我們往月台前進！');
-          startGame();
+        if (picked === state.lineKey) {
+          playCorrectSound();
+          startPlaying();
         } else {
-          sfx.beep();
-          routeHint.textContent = '再看看目的地和路線牌喔，您一定可以找到！';
-          routeHint.className = 'text-sm sm:text-base text-amber-300 font-bold mb-5 min-h-[24px]';
+          playGentleHint();
+          routeHint.textContent = `再看看「${state.targetDest}」是哪一條路線喔！`;
+          routeHint.className = 'text-sm sm:text-base text-amber-300 font-bold min-h-[1.75rem] mb-5';
         }
       });
     });
 
-    function returnToGenerator() {
-      game.mode = 'menu';
-      hud.classList.add('hidden');
-      progressBarWrap.classList.add('hidden');
-      touchControls.classList.add('hidden');
-      cognitiveBanner.classList.add('hidden');
-      routeOverlay.classList.add('hidden');
-      endOverlay.classList.add('hidden');
-      startOverlay.classList.remove('hidden');
-    }
-
-    backToGenBtn.addEventListener('click', returnToGenerator);
-    openGenFromHudBtn.addEventListener('click', returnToGenerator);
-
-    jumpTouchBtn.addEventListener('click', doJump);
-    dashTouchBtn.addEventListener('click', doDash);
-    canvas.addEventListener('pointerdown', (e) => {
-      if (game.mode === 'playing') doJump();
-    });
-
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' || e.code === 'ArrowUp') {
-        if (game.mode === 'playing') {
-          e.preventDefault();
-          doJump();
-        }
-      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        if (game.mode === 'playing') doDash();
+        e.preventDefault();
+        doJump();
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowRight') {
+        doDash();
       }
     });
 
-    // 支援 ?lock=1 長輩專用鎖定版
-    const isLocked = new URLSearchParams(window.location.search).get('lock') === '1';
-    if (isLocked) {
-      openGenFromHudBtn.classList.add('hidden');
-      backToGenBtn.classList.add('hidden');
-      startBtn.addEventListener('click', () => {});
-    }
+    canvas.addEventListener('pointerdown', () => {
+      if (state.mode === 'playing') doJump();
+    });
 
-    // 啟動迴圈
+    window.addEventListener('resize', resize);
+
+    // 啟動遊戲迴圈
     resize();
-    syncConfigFromUI();
     let lastTime = performance.now();
     function loop(now) {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
