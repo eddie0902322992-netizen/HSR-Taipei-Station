@@ -1,5 +1,5 @@
-<!<!DOCTYPE html>
-<html lang="zh-Hant">ㄇ
+<!DOCTYPE html>
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -603,4 +603,499 @@
         game.dashCooldown = 2.0;
         sfx.dash();
         addFloatText(player.x + 20, player.y - 20, '衝刺!', '#38bdf8');
-        spawnParticles(player.x, player.y + player.h
+        spawnParticles(player.x, player.y + player.h / 2, '#38bdf8', 12);
+      }
+    }
+
+    function spawnParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        game.particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 260 - 80,
+          vy: (Math.random() - 0.8) * 240,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          r: 3 + Math.random() * 4,
+          color
+        });
+      }
+    }
+
+    function addFloatText(x, y, text, color) {
+      game.floatTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
+    }
+
+    function applyLineTheme(lineKey) {
+      const theme = LINE_THEMES[lineKey] || LINE_THEMES.BL;
+      hudBadge.style.backgroundColor = theme.color;
+      hudCodePrefix.textContent = theme.prefix;
+      hudCodeNum.textContent = theme.num;
+      progressStartLabel.textContent = config.startLabel;
+      progressEndLabel.textContent = `${theme.prefix}${theme.num} ${theme.name} ➔`;
+    }
+
+    function pickCognitiveTargets() {
+      game.cogCorrect = 0;
+      game.cogSwitchTimer = 7.5;
+      if (config.cogMode === 'off') {
+        cognitiveBanner.classList.add('hidden');
+        game.cogTargets = ['ez'];
+        return;
+      }
+      cognitiveBanner.classList.remove('hidden');
+      const pool = DAILY_ITEMS.slice();
+      if (config.cogMode === 'memory') {
+        const picked = [];
+        for (let i = 0; i < 2; i++) {
+          const idx = Math.floor(Math.random() * pool.length);
+          picked.push(pool.splice(idx, 1)[0]);
+        }
+        game.cogTargets = picked.map(p => p.id);
+        cogLabel.textContent = '記憶清單：';
+        cogTarget.textContent = picked.map(p => `${p.emoji} ${p.name}`).join('、');
+        cogCombo.textContent = '';
+      } else {
+        const item = pool[Math.floor(Math.random() * pool.length)];
+        game.cogTargets = [item.id];
+        cogLabel.textContent = '目前目標：';
+        cogTarget.textContent = `${item.emoji} ${item.name}`;
+        cogCombo.textContent = '';
+      }
+    }
+
+    function openRouteQuiz() {
+      syncConfigFromUI();
+      const lines = Object.keys(LINE_THEMES);
+      expectedLine = lines[Math.floor(Math.random() * lines.length)];
+      const theme = LINE_THEMES[expectedLine];
+      const dest = theme.dests[Math.floor(Math.random() * theme.dests.length)];
+      destTitle.textContent = dest;
+      routeHint.textContent = '請點選正確的路線，我們再一起走到月台！';
+      routeHint.className = 'text-sm sm:text-base text-slate-300 mb-5 min-h-[24px]';
+      startOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      routeOverlay.classList.remove('hidden');
+    }
+
+    function startGame() {
+      sfx.init();
+      routeOverlay.classList.add('hidden');
+      startOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      hud.classList.remove('hidden');
+      progressBarWrap.classList.remove('hidden');
+      touchControls.classList.remove('hidden');
+
+      applyLineTheme(config.line);
+      pickCognitiveTargets();
+
+      game.mode = 'playing';
+      game.distance = 0;
+      game.timeLeft = config.timeLimit;
+      game.score = 0;
+      game.speed = config.baseSpeed;
+      game.dashTimer = 0;
+      game.dashCooldown = 0;
+      game.hitStun = 0;
+      game.shake = 0;
+      game.scrollX = 0;
+      game.spawnTimer = 1.1;
+      game.coinTimer = 0.6;
+      game.lastBeepSec = 6;
+      game.obstacles = [];
+      game.coins = [];
+      game.particles = [];
+      game.floatTexts = [];
+
+      player.reset();
+      updateHUD();
+    }
+
+    function endGame(won) {
+      game.mode = won ? 'won' : 'lost';
+      hud.classList.add('hidden');
+      progressBarWrap.classList.add('hidden');
+      touchControls.classList.add('hidden');
+      cognitiveBanner.classList.add('hidden');
+      endOverlay.classList.remove('hidden');
+
+      const theme = LINE_THEMES[config.line] || LINE_THEMES.BL;
+      finalScore.textContent = Math.floor(game.score);
+
+      if (won) {
+        sfx.win();
+        endBadge.textContent = '🎉';
+        endTitle.textContent = '成功搭上末班車！';
+        endDesc.textContent = `你在關門前順利抵達${theme.name}，平安回家囉！`;
+        finalStatLabel.textContent = '剩餘時間';
+        finalStatVal.textContent = `${Math.max(0, game.timeLeft).toFixed(1)}s`;
+      } else {
+        sfx.lose();
+        endBadge.textContent = '🚉';
+        endTitle.textContent = '差一點點！沒關係';
+        endDesc.textContent = `這班車先開走了，我們調整呼吸，再試一次吧！`;
+        finalStatLabel.textContent = '已完成距離';
+        finalStatVal.textContent = `${Math.min(config.goalDistance, Math.floor(game.distance))}m`;
+      }
+    }
+
+    function updateHUD() {
+      const remain = Math.max(0, config.goalDistance - game.distance);
+      distText.textContent = Math.ceil(remain);
+      timeText.textContent = `${Math.max(0, game.timeLeft).toFixed(1)}s`;
+      scoreText.textContent = Math.floor(game.score);
+      timeText.classList.toggle('urgent', game.timeLeft <= 5 && game.mode === 'playing');
+      const pct = Math.min(100, (game.distance / config.goalDistance) * 100);
+      progressFill.style.width = `${pct}%`;
+    }
+
+    function spawnObstacle() {
+      const kinds = [
+        { type: 'suitcase', w: 40, h: 48, color: '#f97316', label: '🧳' },
+        { type: 'cart',     w: 58, h: 42, color: '#94a3b8', label: '🛒' },
+        { type: 'cone',     w: 32, h: 44, color: '#facc15', label: '⚠️' }
+      ];
+      const k = kinds[Math.floor(Math.random() * kinds.length)];
+      game.obstacles.push({ x: vw + 40, y: groundY - k.h, ...k });
+    }
+
+    function spawnItem() {
+      let item;
+      if (config.cogMode === 'off') {
+        item = DAILY_ITEMS[0];
+      } else if (Math.random() < 0.55) {
+        const id = game.cogTargets[Math.floor(Math.random() * game.cogTargets.length)];
+        item = DAILY_ITEMS.find(d => d.id === id) || DAILY_ITEMS[0];
+      } else {
+        item = DAILY_ITEMS[Math.floor(Math.random() * DAILY_ITEMS.length)];
+      }
+      const laneOffset = Math.random() < 0.5 ? 46 : 128;
+      game.coins.push({
+        x: vw + 40,
+        y: groundY - laneOffset,
+        r: 22,
+        item,
+        bob: Math.random() * Math.PI * 2
+      });
+    }
+
+    function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    }
+
+    function update(dt) {
+      if (game.mode !== 'playing') {
+        game.scrollX += 60 * dt;
+        return;
+      }
+
+      if (game.dashTimer > 0) game.dashTimer -= dt;
+      if (game.dashCooldown > 0) game.dashCooldown -= dt;
+      if (game.hitStun > 0) game.hitStun -= dt;
+      if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 25);
+
+      const speedMult = game.dashTimer > 0 ? 1.55 : (game.hitStun > 0 ? 0.55 : 1.0);
+      game.speed = config.baseSpeed * speedMult;
+      game.scrollX += game.speed * dt;
+      game.distance += (game.speed / 32) * dt;
+      game.timeLeft -= dt;
+
+      if (game.timeLeft <= 5 && game.timeLeft > 0) {
+        const sec = Math.ceil(game.timeLeft);
+        if (sec < game.lastBeepSec) {
+          game.lastBeepSec = sec;
+          sfx.beep();
+        }
+      }
+
+      // 注意力切換模式：定期更換目標物品
+      if (config.cogMode === 'switch') {
+        game.cogSwitchTimer -= dt;
+        if (game.cogSwitchTimer <= 0) {
+          game.cogSwitchTimer = 7.5;
+          const next = DAILY_ITEMS[Math.floor(Math.random() * DAILY_ITEMS.length)];
+          game.cogTargets = [next.id];
+          cogTarget.textContent = `${next.emoji} ${next.name}`;
+          showToast(`任務切換：改找 ${next.emoji} ${next.name}`);
+        }
+      }
+
+      // 玩家跳躍與重力
+      player.vy += 1700 * dt;
+      player.y += player.vy * dt;
+      if (player.y >= groundY - player.h) {
+        player.y = groundY - player.h;
+        player.vy = 0;
+        player.jumpsLeft = 2;
+      }
+      player.runCycle += dt * (game.speed / 36);
+
+      // 生成障礙物
+      const dCfg = DENSITY_MAP[config.density] || DENSITY_MAP.normal;
+      game.spawnTimer -= dt;
+      if (game.spawnTimer <= 0) {
+        spawnObstacle();
+        game.spawnTimer = dCfg.min + Math.random() * dCfg.rand;
+      }
+
+      // 生成日常物品 / 悠遊卡
+      game.coinTimer -= dt;
+      if (game.coinTimer <= 0) {
+        spawnItem();
+        game.coinTimer = 0.85 + Math.random() * 0.7;
+      }
+
+      // 更新障礙物碰撞
+      for (let i = game.obstacles.length - 1; i >= 0; i--) {
+        const o = game.obstacles[i];
+        o.x -= game.speed * dt;
+        if (o.x + o.w < -60) {
+          game.obstacles.splice(i, 1);
+          continue;
+        }
+        if (rectOverlap(player.x + 6, player.y + 6, player.w - 12, player.h - 8, o.x, o.y, o.w, o.h)) {
+          if (game.dashTimer > 0) {
+            game.score += 100;
+            sfx.coin();
+            spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '#fbbf24', 10);
+            addFloatText(o.x, o.y - 10, '撞飛 +100', '#fbbf24');
+          } else {
+            game.hitStun = 0.65;
+            game.shake = 6;
+            sfx.hit();
+            spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '#f87171', 8);
+            addFloatText(player.x, player.y - 16, '小心障礙物喔！', '#fde68a');
+          }
+          game.obstacles.splice(i, 1);
+        }
+      }
+
+      // 更新物品收集
+      for (let i = game.coins.length - 1; i >= 0; i--) {
+        const c = game.coins[i];
+        c.x -= game.speed * dt;
+        c.bob += dt * 4;
+        if (c.x < -60) {
+          game.coins.splice(i, 1);
+          continue;
+        }
+        const cy = c.y + Math.sin(c.bob) * 6;
+        if (rectOverlap(player.x, player.y, player.w, player.h, c.x - c.r, cy - c.r, c.r * 2, c.r * 2)) {
+          const isTarget = game.cogTargets.includes(c.item.id);
+          if (isTarget || config.cogMode === 'off') {
+            game.score += 150;
+            game.timeLeft = Math.min(config.timeLimit + 5, game.timeLeft + 0.6);
+            game.cogCorrect++;
+            cogCombo.textContent = `✓ ${game.cogCorrect}`;
+            sfx.coin();
+            spawnParticles(c.x, cy, c.item.color, 9);
+            addFloatText(c.x, cy - 12, `答對 +150`, '#34d399');
+          } else {
+            sfx.beep();
+            addFloatText(c.x, cy - 12, '這個不是目標喔', '#cbd5e1');
+          }
+          game.coins.splice(i, 1);
+        }
+      }
+
+      // 更新粒子與浮動文字
+      for (let i = game.particles.length - 1; i >= 0; i--) {
+        const p = game.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 450 * dt;
+        p.life -= dt;
+        if (p.life <= 0) game.particles.splice(i, 1);
+      }
+      for (let i = game.floatTexts.length - 1; i >= 0; i--) {
+        const f = game.floatTexts[i];
+        f.y -= 42 * dt;
+        f.life -= dt;
+        if (f.life <= 0) game.floatTexts.splice(i, 1);
+      }
+
+      updateHUD();
+
+      if (game.distance >= config.goalDistance) {
+        endGame(true);
+      } else if (game.timeLeft <= 0) {
+        endGame(false);
+      }
+    }
+
+    function draw() {
+      const theme = LINE_THEMES[config.line] || LINE_THEMES.BL;
+      ctx.save();
+      if (game.shake > 0) {
+        ctx.translate((Math.random() - 0.5) * game.shake, (Math.random() - 0.5) * game.shake);
+      }
+
+      // 背景牆面
+      const bg = ctx.createLinearGradient(0, 0, 0, groundY);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(1, '#1e293b');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, vw, vh);
+
+      // 路線主題色帶
+      ctx.fillStyle = theme.color;
+      ctx.fillRect(0, groundY * 0.42, vw, 14);
+
+      // 視差月台柱與站牌
+      const spacing = 260;
+      const offset = -((game.scrollX * 0.55) % spacing + spacing) % spacing;
+      for (let x = offset - spacing; x < vw + spacing; x += spacing) {
+        ctx.fillStyle = '#0b1220';
+        ctx.fillRect(x, 0, 38, groundY);
+        ctx.fillStyle = theme.color;
+        ctx.fillRect(x - 16, groundY * 0.28, 70, 28);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${theme.prefix}${theme.num}`, x + 19, groundY * 0.28 + 18);
+      }
+
+      // 地面與黃色導盲線
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(0, groundY, vw, vh - groundY);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(0, groundY + 8, vw, 8);
+
+      // 障礙物
+      ctx.textAlign = 'center';
+      for (const o of game.obstacles) {
+        ctx.fillStyle = o.color;
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.font = '24px sans-serif';
+        ctx.fillText(o.label, o.x + o.w / 2, o.y + o.h / 2 + 8);
+      }
+
+      // 日常物品
+      for (const c of game.coins) {
+        const cy = c.y + Math.sin(c.bob) * 6;
+        const isTarget = game.cogTargets.includes(c.item.id);
+        ctx.beginPath();
+        ctx.arc(c.x, cy, c.r, 0, Math.PI * 2);
+        ctx.fillStyle = isTarget ? 'rgba(250, 204, 21, 0.25)' : 'rgba(15, 23, 42, 0.65)';
+        ctx.fill();
+        ctx.lineWidth = isTarget ? 3 : 2;
+        ctx.strokeStyle = isTarget ? '#facc15' : c.item.color;
+        ctx.stroke();
+        ctx.font = '22px sans-serif';
+        ctx.fillText(c.item.emoji, c.x, cy + 8);
+      }
+
+      // 玩家角色
+      const legSwing = Math.sin(player.runCycle) * 8;
+      ctx.fillStyle = game.dashTimer > 0 ? '#38bdf8' : '#f8fafc';
+      ctx.fillRect(player.x + 8, player.y + 18, 22, 26); // 身體
+      ctx.beginPath();
+      ctx.arc(player.x + 19, player.y + 10, 10, 0, Math.PI * 2); // 頭
+      ctx.fillStyle = '#fde68a';
+      ctx.fill();
+      ctx.strokeStyle = game.dashTimer > 0 ? '#38bdf8' : '#e2e8f0';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(player.x + 14, player.y + 44);
+      ctx.lineTo(player.x + 14 + legSwing, player.y + 60);
+      ctx.moveTo(player.x + 24, player.y + 44);
+      ctx.lineTo(player.x + 24 - legSwing, player.y + 60);
+      ctx.stroke();
+
+      // 粒子
+      for (const p of game.particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 浮動文字
+      ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
+      for (const f of game.floatTexts) {
+        ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    // 事件綁定
+    startBtn.addEventListener('click', openRouteQuiz);
+    restartBtn.addEventListener('click', openRouteQuiz);
+
+    routeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const picked = btn.getAttribute('data-line');
+        if (picked === expectedLine) {
+          config.line = picked;
+          lineSelect.value = picked;
+          sfx.coin();
+          showToast('答對了！我們往月台前進！');
+          startGame();
+        } else {
+          sfx.beep();
+          routeHint.textContent = '再看看目的地和路線牌喔，您一定可以找到！';
+          routeHint.className = 'text-sm sm:text-base text-amber-300 font-bold mb-5 min-h-[24px]';
+        }
+      });
+    });
+
+    function returnToGenerator() {
+      game.mode = 'menu';
+      hud.classList.add('hidden');
+      progressBarWrap.classList.add('hidden');
+      touchControls.classList.add('hidden');
+      cognitiveBanner.classList.add('hidden');
+      routeOverlay.classList.add('hidden');
+      endOverlay.classList.add('hidden');
+      startOverlay.classList.remove('hidden');
+    }
+
+    backToGenBtn.addEventListener('click', returnToGenerator);
+    openGenFromHudBtn.addEventListener('click', returnToGenerator);
+
+    jumpTouchBtn.addEventListener('click', doJump);
+    dashTouchBtn.addEventListener('click', doDash);
+    canvas.addEventListener('pointerdown', (e) => {
+      if (game.mode === 'playing') doJump();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowUp') {
+        if (game.mode === 'playing') {
+          e.preventDefault();
+          doJump();
+        }
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        if (game.mode === 'playing') doDash();
+      }
+    });
+
+    // 支援 ?lock=1 長輩專用鎖定版
+    const isLocked = new URLSearchParams(window.location.search).get('lock') === '1';
+    if (isLocked) {
+      openGenFromHudBtn.classList.add('hidden');
+      backToGenBtn.classList.add('hidden');
+      startBtn.addEventListener('click', () => {});
+    }
+
+    // 啟動迴圈
+    resize();
+    syncConfigFromUI();
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
